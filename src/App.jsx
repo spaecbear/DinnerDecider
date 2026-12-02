@@ -25,7 +25,7 @@ export default function App() {
   const { favorites, isFavorite, toggleFavorite } = useFavorites()
   const { discards, isDiscarded, discard, restore, clearDiscards } = useDiscards()
 
-  const handleSearch = async ({ useCurrentLocation, locationQuery, maxDriveTime, category, maxPrice }) => {
+  const handleSearch = async ({ useCurrentLocation, locationQuery, maxDriveTime, category, maxPrice, cuisine }) => {
     setLoading(true)
     setSearchError(null)
     setRestaurants([])
@@ -42,7 +42,7 @@ export default function App() {
       }
 
       const radius = driveTimeToRadius(maxDriveTime)
-      const results = await searchNearbyRestaurants(location, radius, category, maxPrice)
+      const results = await searchNearbyRestaurants(location, radius, category, maxPrice, cuisine)
       setRestaurants(results.filter((r) => !isDiscarded(r.id)))
       setHasSearched(true)
     } catch (e) {

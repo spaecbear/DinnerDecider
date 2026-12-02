@@ -61,31 +61,61 @@ const FOOD_WORDS = [
   'kebab', 'shawarma', 'falafel', 'gyro', 'pho', 'dim sum', 'dumpling',
 ]
 
+export const CUISINES = [
+  { value: 'fastfood',      label: 'Fast Food',     emoji: '🍟', query: 'fast food',             words: ['fast food', 'burger', 'hot dog', 'fried chicken', 'taco', 'sandwich', 'pizza', 'wings'] },
+  { value: 'american',      label: 'American',      emoji: '🍔', query: 'american restaurant',   words: ['american', 'burger', 'diner', 'bbq', 'barbecue', 'steak', 'wings', 'grill', 'southern', 'gastropub'] },
+  { value: 'mexican',       label: 'Mexican',       emoji: '🌮', query: 'mexican',               words: ['mexican', 'taco', 'burrito', 'tex-mex', 'latin'] },
+  { value: 'italian',       label: 'Italian',       emoji: '🍝', query: 'italian',               words: ['italian', 'pizza', 'pasta'] },
+  { value: 'pizza',         label: 'Pizza',         emoji: '🍕', query: 'pizza',                 words: ['pizza'] },
+  { value: 'chinese',       label: 'Chinese',       emoji: '🥡', query: 'chinese',               words: ['chinese', 'dim sum', 'szechuan', 'cantonese', 'dumpling'] },
+  { value: 'japanese',      label: 'Japanese',      emoji: '🍣', query: 'japanese sushi ramen',  words: ['japanese', 'sushi', 'ramen'] },
+  { value: 'thai',          label: 'Thai',          emoji: '🍜', query: 'thai',                  words: ['thai'] },
+  { value: 'vietnamese',    label: 'Vietnamese',    emoji: '🍲', query: 'vietnamese pho',        words: ['vietnamese', 'pho'] },
+  { value: 'indian',        label: 'Indian',        emoji: '🍛', query: 'indian',                words: ['indian', 'curry'] },
+  { value: 'mediterranean', label: 'Mediterranean', emoji: '🥙', query: 'mediterranean greek',   words: ['mediterranean', 'greek', 'middle eastern', 'lebanese', 'turkish', 'falafel', 'shawarma', 'gyro', 'kebab'] },
+  { value: 'seafood',       label: 'Seafood',       emoji: '🦞', query: 'seafood',               words: ['seafood', 'fish', 'oyster', 'poke'] },
+]
+
+function categoryText(categories) {
+  return (categories ?? []).map((c) => (c.name ?? '').toLowerCase()).join(' ')
+}
+
 function isFoodVenue(categories) {
-  if (!categories?.length) return false
-  const text = categories.map((c) => (c.name ?? '').toLowerCase()).join(' ')
+  const text = categoryText(categories)
   return FOOD_WORDS.some((w) => text.includes(w))
+}
+
+// Real price data is a paid Foursquare field, so estimate a tier from the venue's categories.
+const PRICEY_WORDS = ['steakhouse', 'steak', 'chophouse', 'fine dining', 'french', 'wine bar', 'molecular', 'tapas']
+const CHEAP_WORDS = [
+  'fast food', 'taco', 'burrito', 'burger', 'hot dog', 'fried chicken', 'pizza', 'sandwich', 'deli',
+  'food truck', 'food court', 'bakery', 'donut', 'bagel', 'coffee', 'café', 'cafe', 'ice cream',
+  'frozen yogurt', 'dessert', 'juice', 'smoothie', 'bubble tea', 'pho', 'noodle', 'wings', 'snack',
+]
+
+function estimatePriceTier(categories) {
+  const text = categoryText(categories)
+  if (PRICEY_WORDS.some((w) => text.includes(w))) return 3
+  if (CHEAP_WORDS.some((w) => text.includes(w))) return 1
+  return 2
 }
 
 // price/rating/stats are premium fields — omit to stay on free tier
 const FSQ_FIELDS = 'fsq_place_id,name,location,latitude,longitude,categories,tel,website'
 
-export async function searchNearbyRestaurants(location, radius, category = 'all', maxPrice = 0) {
+export async function searchNearbyRestaurants(location, radius, category = 'all', maxPrice = 0, cuisine = null) {
   const { lat, lng } = location
+  const cuisineDef = CUISINES.find((c) => c.value === cuisine)
 
+  // Foursquare also ignores its `price` filter param on the free tier, so price is filtered client-side.
   const params = new URLSearchParams({
     ll: `${lat},${lng}`,
     radius: Math.min(radius, 40000),
-    query: MEAL_QUERIES[category] ?? MEAL_QUERIES.all,
+    query: cuisineDef?.query ?? MEAL_QUERIES[category] ?? MEAL_QUERIES.all,
     limit: 50,
     sort: 'RELEVANCE',
     fields: FSQ_FIELDS,
   })
-
-  // Foursquare price param is comma-separated list of tiers to INCLUDE (1=$ 2=$$ 3=$$$ 4=$$$$)
-  if (maxPrice > 0) {
-    params.set('price', Array.from({ length: maxPrice }, (_, i) => i + 1).join(','))
-  }
 
   const apiBase = import.meta.env.VITE_API_BASE ?? ''
   const res = await fetch(`${apiBase}/api/foursquare?${params}`)
@@ -96,6 +126,8 @@ export async function searchNearbyRestaurants(location, radius, category = 'all'
 
   let results = (data.results ?? [])
     .filter((biz) => isFoodVenue(biz.categories))
+    .filter((biz) => !cuisineDef || cuisineDef.words.some((w) => categoryText(biz.categories).includes(w)))
+    .filter((biz) => !maxPrice || estimatePriceTier(biz.categories) <= maxPrice)
     .map(mapFoursquareBusiness)
 
   // Shuffle so results aren't always in the same geographic order
@@ -140,6 +172,7 @@ function mapFoursquareBusiness(biz) {
   const cat = biz.categories?.[0]
   const categoryName = cat?.name ?? 'Restaurant'
   const { suit, color } = getSuit(categoryName)
+  const priceTier = estimatePriceTier(biz.categories)
 
   // New API: locality/region instead of city/state, lat/lng at root level
   const loc = biz.location ?? {}
@@ -154,8 +187,8 @@ function mapFoursquareBusiness(biz) {
     phone: biz.tel ?? null,
     website: biz.website ?? null,
     openingHours: null,
-    priceLevel: null,
-    priceLabel: null,
+    priceLevel: priceTier,
+    priceLabel: `~${'$'.repeat(priceTier)}`,
     rating: null,
     reviewCount: null,
     lat: biz.latitude ?? null,

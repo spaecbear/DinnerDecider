@@ -3,7 +3,12 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
-  server: { port: parseInt(process.env.PORT || '5173'), strictPort: false },
+  server: {
+    port: parseInt(process.env.PORT || '5173'),
+    strictPort: false,
+    // Lets `npm run dev:ui` work without the Vercel CLI by forwarding API calls to production
+    proxy: { '/api': { target: 'https://dinner-decider-ivory.vercel.app', changeOrigin: true } },
+  },
   plugins: [
     react(),
     VitePWA({
