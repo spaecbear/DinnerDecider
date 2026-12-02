@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { CUISINES } from '../services/mapsService'
 
 const CATEGORIES = [
   { value: 'all',       label: 'All',       emoji: '🍽️' },
@@ -8,7 +9,7 @@ const CATEGORIES = [
   { value: 'treat',     label: 'Treat',      emoji: '🍦' },
 ]
 
-const PRICE_LABELS = ['Any', '$', '$$', '$$$', '$$$$']
+const PRICE_LABELS = ['Any', '$', '$$', '$$$']
 
 export default function SearchPanel({ onSearch, loading }) {
   const [locationMode, setLocationMode] = useState('current')
@@ -16,6 +17,8 @@ export default function SearchPanel({ onSearch, loading }) {
   const [maxDriveTime, setMaxDriveTime] = useState(15)
   const [category, setCategory] = useState('all')
   const [maxPrice, setMaxPrice] = useState(0)
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [cuisine, setCuisine] = useState(null)
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -26,6 +29,7 @@ export default function SearchPanel({ onSearch, loading }) {
       maxDriveTime,
       category,
       maxPrice,
+      cuisine,
     })
   }
 
@@ -127,7 +131,7 @@ export default function SearchPanel({ onSearch, loading }) {
               <input
                 type="range"
                 min={0}
-                max={4}
+                max={3}
                 step={1}
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(Number(e.target.value))}
@@ -139,6 +143,48 @@ export default function SearchPanel({ onSearch, loading }) {
                 ))}
               </div>
             </div>
+            <p className="form-hint">Prices are estimated from the type of restaurant.</p>
+          </div>
+
+          {/* Advanced: cuisine */}
+          <div className="form-group">
+            <button
+              type="button"
+              className="advanced-toggle"
+              onClick={() => setShowAdvanced((v) => !v)}
+              aria-expanded={showAdvanced}
+            >
+              {showAdvanced ? '▾' : '▸'} Advanced
+              {cuisine && !showAdvanced && (
+                <span className="advanced-summary">
+                  {CUISINES.find((c) => c.value === cuisine)?.label}
+                </span>
+              )}
+            </button>
+            {showAdvanced && (
+              <>
+                <label className="form-label">Food Type</label>
+                <div className="cuisine-chips">
+                  <button
+                    type="button"
+                    className={`cuisine-chip ${cuisine === null ? 'active' : ''}`}
+                    onClick={() => setCuisine(null)}
+                  >
+                    Any
+                  </button>
+                  {CUISINES.map((c) => (
+                    <button
+                      key={c.value}
+                      type="button"
+                      className={`cuisine-chip ${cuisine === c.value ? 'active' : ''}`}
+                      onClick={() => setCuisine(c.value)}
+                    >
+                      {c.emoji} {c.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           <button type="submit" className="deal-btn" disabled={loading}>
